@@ -10,17 +10,11 @@ import configuration from "../config/config";
 
 // --- Types ---
 interface Message {
-  from: "host" | "remote" | "system"; // Added 'system' for status updates
+  from: "host" | "remote" | "system";
   message: string;
 }
 
 type ConnectionStatus = "idle" | "searching" | "connected" | "error";
-
-// --- Helpers ---
-const TOPICS = [
-  "Bollywood", "Classical Dance", "Street Food", "Cricket",
-  "Yoga", "Tech & Startup", "Travel", "History",
-];
 
 export default function Page() {
   return (
@@ -44,7 +38,7 @@ function MeetContent() {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   
-  // Refs (Persist across renders without triggering re-renders)
+  // Refs
   const socketRef = useRef<Socket | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -73,7 +67,7 @@ function MeetContent() {
     try {
       setStatus("searching");
       
-      // 1. Initialize Local Stream if not ready
+      // 1. Initialize Local Stream
       let stream = localStream;
       if (!stream) {
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
@@ -86,13 +80,12 @@ function MeetContent() {
         localVideoRef.current.volume = 0; // Mute self
       }
 
-      // 2. Initialize Socket if not ready
+      // 2. Initialize Socket
       if (!socketRef.current) {
         const { io } = await import("socket.io-client");
         socketRef.current = io(process.env.NEXT_PUBLIC_SOCKET_URL as string);
         setupSocketListeners(socketRef.current);
       } else {
-        // If socket exists, just emit join
         socketRef.current.emit("join", { topic });
       }
 
@@ -104,32 +97,37 @@ function MeetContent() {
   };
 
   const cleanupConnection = () => {
-    // Close PeerConnection
     if (pcRef.current) {
       pcRef.current.close();
       pcRef.current = null;
     }
-    // Stop Remote Stream
     if (remoteStream) {
       remoteStream.getTracks().forEach(t => t.stop());
       setRemoteStream(null);
     }
-    // Leave room but keep socket open
     socketRef.current?.emit("leaveRoom");
   };
 
-  const handleNext = () => {
-    cleanupConnection();
-    setMessages([]);
-    setStatus("searching");
-    socketRef.current?.emit("join", { topic });
+  // --- UPDATED LOGIC HERE ---
+  const handleToggle = () => {
+    // 1. If currently searching, user wants to STOP
+    if (status === "searching") {
+      cleanupConnection();
+      setStatus("idle");
+    } 
+    // 2. If connected or idle, user wants to FIND NEW PARTNER
+    else {
+      cleanupConnection();
+      setMessages([]);
+      setStatus("searching");
+      socketRef.current?.emit("join", { topic });
+    }
   };
 
   const handleSendMessage = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!messageText.trim() || status !== "connected") return;
     
-    // Optimistic UI update
     setMessages(prev => [...prev, { from: "host", message: messageText }]);
     socketRef.current?.emit("message", messageText);
     setMessageText("");
@@ -138,7 +136,7 @@ function MeetContent() {
   const handleReport = () => {
     if (confirm("Report this user for inappropriate behavior?")) {
         socketRef.current?.emit("report");
-        handleNext(); // Skip immediately after reporting
+        handleToggle(); // Skip immediately after reporting
         alert("User reported. Thank you for keeping Namaste safe.");
     }
   };
@@ -153,14 +151,11 @@ function MeetContent() {
       console.log("Matched in room:", roomId);
       setStatus("connected");
       
-      // Initialize PeerConnection
       const pc = new RTCPeerConnection(configuration);
       pcRef.current = pc;
 
-      // Add local tracks
       localStream?.getTracks().forEach(track => pc.addTrack(track, localStream!));
 
-      // Handle remote tracks
       pc.ontrack = (event) => {
         const [remoteStream] = event.streams;
         setRemoteStream(remoteStream);
@@ -169,14 +164,12 @@ function MeetContent() {
         }
       };
 
-      // Handle ICE
       pc.onicecandidate = (event) => {
         if (event.candidate) {
           socket.emit("ice-candidate", event.candidate);
         }
       };
 
-      // If we are the initiator, we create the offer
       if (initiator) {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
@@ -209,8 +202,9 @@ function MeetContent() {
     socket.on("partner-left", () => {
       setMessages(prev => [...prev, { from: "system", message: "Partner left the chat." }]);
       cleanupConnection();
-      setStatus("searching"); // Auto-search? Or wait for user?
-      // For now, let's auto-search to keep flow:
+      
+      // Auto-search logic (Optional: Remove if you want them to click "Next" manually)
+      setStatus("searching"); 
       socket.emit("join", { topic });
     });
   };
@@ -229,21 +223,34 @@ function MeetContent() {
         {/* --- LEFT: Video Section --- */}
         <div className="flex-1 flex flex-col gap-4">
           
-          {/* Remote Video (The Main Stage) */}
+          {/* Remote Video */}
           <div className="relative aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl border border-zinc-800 group">
             
             {/* Status Overlay */}
-            {status === "searching" && (
+            {(status === "searching" || status === "idle") && (
                <div className="absolute inset-0 flex flex-col items-center justify-center bg-zinc-900/90 z-10">
-                 <div className="relative w-16 h-16">
-                    <div className="absolute inset-0 border-4 border-orange-500/30 rounded-full animate-ping"></div>
-                    <div className="absolute inset-0 border-4 border-t-orange-500 border-r-transparent border-b-green-500 border-l-transparent rounded-full animate-spin"></div>
-                 </div>
-                 <p className="mt-4 text-zinc-400 animate-pulse">Finding a match in <span className="text-orange-400">{topic}</span>...</p>
+                 {status === "searching" ? (
+                   <>
+                     <div className="relative w-16 h-16">
+                        <div className="absolute inset-0 border-4 border-orange-500/30 rounded-full animate-ping"></div>
+                        <div className="absolute inset-0 border-4 border-t-orange-500 border-r-transparent border-b-green-500 border-l-transparent rounded-full animate-spin"></div>
+                     </div>
+                     <p className="mt-4 text-zinc-400 animate-pulse">Finding a match in <span className="text-orange-400">{topic}</span>...</p>
+                   </>
+                 ) : (
+                   <div className="text-center">
+                      <p className="text-zinc-400 mb-4">You are disconnected.</p>
+                      <button 
+                        onClick={handleToggle}
+                        className="bg-orange-600 hover:bg-orange-700 text-white px-6 py-2 rounded-full font-bold transition"
+                      >
+                        Start New Chat
+                      </button>
+                   </div>
+                 )}
                </div>
             )}
             
-            {/* The Video */}
             <video 
                 ref={remoteVideoRef} 
                 autoPlay 
@@ -251,7 +258,6 @@ function MeetContent() {
                 className="w-full h-full object-contain bg-black"
             />
             
-            {/* Report Button (Hidden unless hovered/active) */}
             {status === "connected" && (
                 <button 
                     onClick={handleReport}
@@ -264,14 +270,13 @@ function MeetContent() {
                 </button>
             )}
             
-            {/* Local Video (Picture-in-Picture style) */}
             <div className="absolute bottom-4 right-4 w-28 md:w-40 aspect-video bg-zinc-800 rounded-xl overflow-hidden border-2 border-zinc-700/50 shadow-lg">
                 <video 
                     ref={localVideoRef} 
                     autoPlay 
                     muted 
                     playsInline 
-                    className="w-full h-full object-cover transform scale-x-[-1]" // Mirror effect
+                    className="w-full h-full object-cover transform scale-x-[-1]"
                 />
             </div>
           </div>
@@ -284,7 +289,7 @@ function MeetContent() {
             </div>
             
             <button 
-                onClick={handleNext}
+                onClick={handleToggle}
                 className="bg-white text-zinc-900 px-6 py-3 rounded-full font-bold hover:bg-zinc-200 transition active:scale-95 shadow-lg shadow-white/10 flex items-center gap-2"
             >
                 {status === "searching" ? "Stop" : "Next Partner"}
@@ -298,7 +303,6 @@ function MeetContent() {
         {/* --- RIGHT: Chat Section --- */}
         <div className="h-[400px] md:h-auto md:w-[350px] lg:w-[400px] flex flex-col bg-zinc-800/30 rounded-2xl border border-white/5 backdrop-blur-sm overflow-hidden">
           
-          {/* Messages Area */}
           <div className="flex-grow p-4 overflow-y-auto space-y-3 scrollbar-thin scrollbar-thumb-zinc-700">
             {messages.length === 0 && (
                 <div className="h-full flex flex-col items-center justify-center text-zinc-500 text-sm italic">
@@ -325,7 +329,6 @@ function MeetContent() {
             <div ref={scrollRef} />
           </div>
 
-          {/* Input Area */}
           <form onSubmit={handleSendMessage} className="p-3 bg-zinc-900/50 border-t border-white/5 flex gap-2">
             <input 
                 value={messageText}

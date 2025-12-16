@@ -42,7 +42,7 @@ export default function LandingPage() {
             Randomly match with people globally to share stories, culture, and smiles.
           </p>
 
-          {/* CTA Buttons */}
+          {/* CTA Buttons - Using Link ensures no Client Component errors */}
           <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
             <Link
               href="/meet"
@@ -51,7 +51,6 @@ export default function LandingPage() {
               Start Matching
             </Link>
             
-            {/* UPDATED: Link to Privacy Policy */}
             <Link
               href="/policy"
               className="inline-flex items-center justify-center rounded-lg border border-white/10 bg-white/5 px-8 py-4 text-lg font-medium text-white backdrop-blur-md transition-colors hover:bg-white/10 w-full sm:w-auto"

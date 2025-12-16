@@ -67,9 +67,6 @@ export class RoomManager {
     this.userToRoom.set(user1.id, roomId);
     this.userToRoom.set(user2.id, roomId);
 
-    // Notify users
-    // console.log(`Matched ${user1.id} & ${user2.id} in room ${roomId}`);
-    
     // Join socket.io room for easier broadcasting
     this.io.in(user1.id).socketsJoin(roomId);
     this.io.in(user2.id).socketsJoin(roomId);
@@ -141,8 +138,12 @@ export class RoomManager {
   }
 
   public handleLeaveRoom(socketId: string) {
+    // CRITICAL FIX: Always remove from queue first!
+    // This handles cases where user clicks "Stop" while still searching.
+    this.removeFromQueues(socketId);
+
     const roomId = this.userToRoom.get(socketId);
-    if (!roomId) return;
+    if (!roomId) return; // If they weren't in a match, we are done.
 
     const room = this.rooms.get(roomId);
     if (!room) return;

@@ -1,0 +1,131 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* --- NAMASTE BRAND COLORS (Official India Flag Hex) --- */
+    --saffron: #FF671F;
+    --white: #FFFFFF;
+    --green: #138808;
+    --chakra: #0B5CAB;
+    
+    /* Font Variables (mapped in layout.tsx) */
+    --font-heading: 'Cal Sans', sans-serif;
+    --font-text: 'Poppins', sans-serif;
+  }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    /* Dark Theme Default */
+    background-color: #09090b; /* Zinc 950 */
+    color: #ffffff;
+    font-family: var(--font-text);
+  }
+
+  /* Apply Headings Font */
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer components {
+  /* --- 1. THE TRICOLOR RIBBON --- */
+  .tricolor-ribbon {
+    @apply h-1 w-full relative z-50;
+    background: linear-gradient(
+      90deg, 
+      var(--saffron), 
+      var(--white) 35%, 
+      var(--white) 65%, 
+      var(--green)
+    );
+    box-shadow: 0 2px 10px rgba(255, 103, 31, 0.3);
+  }
+
+  /* --- 2. THE ROTATING CHAKRA (Background Animation) --- */
+  .chakra {
+    /* Responsive Size */
+    width: clamp(280px, 45vw, 600px);
+    aspect-ratio: 1 / 1;
+    pointer-events: none;
+    z-index: 0;
+    
+    /* The Wheel CSS Drawing */
+    background:
+      radial-gradient(circle at 50% 50%, transparent 0 42%, var(--chakra) 42% 44%, transparent 44%),
+      repeating-conic-gradient(from 0deg, var(--chakra) 0deg 1deg, transparent 1deg 15deg),
+      radial-gradient(circle at 50% 50%, var(--chakra) 0 2%, transparent 2%);
+
+    /* Mask to make it a perfect circle ring */
+    -webkit-mask: radial-gradient(circle at 50% 50%, black 0 68%, transparent 70%);
+            mask: radial-gradient(circle at 50% 50%, black 0 68%, transparent 70%);
+            
+    /* Animation */
+    animation: spin-slow 60s linear infinite;
+  }
+
+  /* --- 3. BACKGROUND PATTERN (Subtle Texture) --- */
+  .pattern-kilim {
+    background-image:
+      radial-gradient(at 20% 10%, rgba(255, 103, 31, 0.15) 0, transparent 50%),
+      radial-gradient(at 80% 20%, rgba(19, 136, 8, 0.15) 0, transparent 50%);
+  }
+
+  /* --- 4. GLASSMORPHISM CARDS --- */
+  .card-glass {
+    @apply bg-zinc-900/60 border border-white/10 backdrop-blur-md shadow-2xl rounded-2xl;
+  }
+
+  /* --- 5. BUTTONS & BADGES --- */
+  .btn-primary {
+    @apply bg-orange-600 text-white hover:bg-orange-500 transition-all font-semibold rounded-lg shadow-lg shadow-orange-500/20;
+  }
+  
+  .btn-secondary {
+    @apply bg-white/10 text-white hover:bg-white/20 border border-white/10 backdrop-blur-md transition-all font-medium rounded-lg;
+  }
+
+  .badge-saffron {
+    @apply inline-flex items-center rounded-full border border-orange-500/30 bg-orange-900/30 px-3 py-1 text-xs font-bold text-orange-200 uppercase tracking-widest;
+  }
+}
+
+/* --- VIDEO STYLES --- */
+/* Changed 'fill' to 'cover' so faces don't look stretched */
+#localVideo, #remoteVideo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover; 
+  background-color: #000; /* Black background while loading */
+  transform: scaleX(-1); /* Mirror effect for natural feel */
+}
+
+/* --- SCROLLBAR UTILITIES --- */
+@layer utilities {
+  .hide-scrollbar {
+    -ms-overflow-style: none;  /* IE and Edge */
+    scrollbar-width: none;  /* Firefox */
+  }
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none; /* Chrome, Safari and Opera */
+  }
+}
+
+/* --- ANIMATIONS --- */
+@keyframes spin-slow {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to   { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.8s ease-out forwards;
+}

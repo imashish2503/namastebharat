@@ -1,0 +1,113 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* INDIAN FLAG COLORS (Official RGB values)
+      Defined as channels to allow Tailwind opacity modifiers.
+      Usage: rgb(var(--saffron) / 0.5)
+    */
+    --saffron: 255 103 31;   /* #FF671F */
+    --white: 255 255 255;    /* #FFFFFF */
+    --green: 19 136 8;       /* #138808 */
+    --chakra: 11 92 171;     /* #0B5CAB */
+    
+    /* Dark Theme Backgrounds */
+    --bg-deep: 10 10 12;     /* Almost black */
+  }
+}
+
+@layer components {
+  
+  /* --- 1. The Tricolor Ribbon --- */
+  /* Added a slight shimmer animation */
+  .tricolor-ribbon {
+    @apply h-1 w-full relative overflow-hidden;
+    background: linear-gradient(
+      90deg, 
+      rgb(var(--saffron)), 
+      rgb(var(--white)) 33%, 
+      rgb(var(--white)) 66%, 
+      rgb(var(--green))
+    );
+  }
+
+  /* --- 2. Background Atmosphere (Kilim Pattern) --- */
+  /* Optimized for dark mode readability */
+  .pattern-kilim {
+    background-image:
+      radial-gradient(at 20% 10%, rgb(var(--saffron) / 0.08) 0, transparent 40%),
+      radial-gradient(at 80% 20%, rgb(var(--green) / 0.08) 0, transparent 40%),
+      radial-gradient(at 50% 50%, rgb(var(--chakra) / 0.05) 0, transparent 60%);
+    background-size: cover;
+  }
+
+  /* --- 3. The CSS-Only Ashoka Chakra --- */
+  /* Now with slow rotation animation */
+  .chakra {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    /* Centering logic + push down */
+    transform: translate(-50%, 40%); 
+    width: clamp(280px, 45vw, 600px);
+    aspect-ratio: 1 / 1;
+    pointer-events: none;
+    opacity: 0.15;
+    z-index: 0;
+    
+    /* The Wheel Drawing */
+    background:
+      /* Center hub */
+      radial-gradient(circle at 50% 50%, transparent 0 42%, rgb(var(--chakra)) 42% 44%, transparent 44%),
+      /* The 24 Spokes (Repeating conic gradient) */
+      repeating-conic-gradient(
+        from 0deg, 
+        rgb(var(--chakra)) 0deg 1deg, 
+        transparent 1deg 15deg
+      ),
+      /* Outer rim */
+      radial-gradient(circle at 50% 50%, rgb(var(--chakra)) 0 2%, transparent 2%);
+
+    /* Mask to create the circle shape cleanly */
+    -webkit-mask: radial-gradient(circle at 50% 50%, black 0 68%, transparent 70%);
+            mask: radial-gradient(circle at 50% 50%, black 0 68%, transparent 70%);
+            
+    /* Performance & Animation */
+    will-change: transform;
+    animation: spin-slow 120s linear infinite;
+  }
+
+  /* --- 4. Modern Glassmorphism Card --- */
+  .card-glass {
+    @apply bg-zinc-900/40 border border-white/10 shadow-2xl backdrop-blur-md;
+    /* Fallback for browsers without backdrop-filter support */
+    @supports not (backdrop-filter: blur(12px)) {
+      @apply bg-zinc-900/90;
+    }
+  }
+
+  /* --- 5. Badges --- */
+  .badge {
+    @apply inline-flex items-center rounded-full px-3 py-1 text-[10px] md:text-xs font-bold uppercase tracking-widest shadow-lg transition-transform hover:scale-105;
+  }
+  
+  .badge-saffron {
+    @apply bg-orange-950/50 text-orange-200 border border-orange-500/30;
+    box-shadow: 0 0 20px -5px rgb(var(--saffron) / 0.3);
+  }
+}
+
+/* Animations */
+@keyframes spin-slow {
+  from { transform: translate(-50%, 40%) rotate(0deg); }
+  to   { transform: translate(-50%, 40%) rotate(360deg); }
+}
+
+/* Reduce motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .chakra {
+    animation: none;
+  }
+}

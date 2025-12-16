@@ -1,0 +1,128 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* --- Namaste Brand Palette (HSL) --- */
+    --saffron: 24 95% 53%;  /* #FF9933 - Top Band */
+    --green: 146 63% 33%;   /* #138808 - Bottom Band */
+    --chakra: 222 47% 30%;  /* #000088 - Navy Blue */
+    
+    /* --- Base UI Colors (Dark Theme First) --- */
+    --background: 240 10% 3.9%; /* Zinc 950 */
+    --foreground: 0 0% 98%;     /* Off-white */
+
+    --card: 240 10% 3.9%;
+    --card-foreground: 0 0% 98%;
+ 
+    --popover: 240 10% 3.9%;
+    --popover-foreground: 0 0% 98%;
+ 
+    --primary: 24 95% 53%; /* Saffron as Primary Action */
+    --primary-foreground: 0 0% 100%;
+ 
+    --secondary: 146 63% 33%; /* Green as Secondary/Success */
+    --secondary-foreground: 0 0% 100%;
+ 
+    --muted: 240 3.7% 15.9%;
+    --muted-foreground: 240 5% 64.9%;
+ 
+    --accent: 240 3.7% 15.9%;
+    --accent-foreground: 0 0% 98%;
+ 
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+ 
+    --border: 240 3.7% 15.9%;
+    --input: 240 3.7% 15.9%;
+    --ring: 24 95% 53%; /* Focus rings are Saffron */
+ 
+    --radius: 0.75rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    /* Apply the Poppins font globally */
+    font-family: var(--font-text), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  /* Apply CalSans to all headings automatically */
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
+    @apply tracking-tight;
+  }
+}
+
+@layer components {
+  /* --- Reusable Layouts --- */
+  .container-page {
+    @apply container mx-auto max-w-6xl px-4 md:px-6;
+  }
+
+  /* --- Namaste Special Effects --- */
+  
+  /* The Top Indian Flag Ribbon */
+  .tricolor-ribbon {
+    @apply h-1 w-full bg-gradient-to-r from-[hsl(var(--saffron))] via-white to-[hsl(var(--green))];
+  }
+
+  /* Glassmorphism Card (Used for Video/Chat containers) */
+  .card-glass {
+    @apply bg-zinc-900/60 backdrop-blur-md border border-white/10 shadow-2xl;
+  }
+
+  /* --- Buttons --- */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 font-medium transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  /* Primary Action (Connect/Send) */
+  .btn-primary {
+    @apply bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-lg shadow-orange-500/20 hover:brightness-110 hover:shadow-orange-500/40;
+  }
+
+  /* Secondary Action (Skip/Next) */
+  .btn-secondary {
+    @apply bg-white text-zinc-900 hover:bg-zinc-200;
+  }
+
+  /* Ghost/Icon Buttons */
+  .btn-ghost {
+    @apply text-zinc-400 hover:text-white hover:bg-white/10;
+  }
+
+  /* --- Chat Bubbles --- */
+  .bubble-host {
+    @apply bg-gradient-to-br from-orange-500 to-pink-600 text-white shadow-md;
+  }
+  
+  .bubble-remote {
+    @apply bg-zinc-800 text-zinc-100 border border-zinc-700;
+  }
+}
+
+/* Scrollbar Styling for Chat Window */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-zinc-700 rounded-full;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-zinc-600;
+}

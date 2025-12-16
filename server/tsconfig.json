@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "es2020",              /* Modern Node.js features */
+    "module": "commonjs",            /* Standard for Backend */
+    "rootDir": "./src",              /* <--- Points to your src folder */
+    "outDir": "./dist",              /* Output goes to dist */
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*"],           /* Only compile files inside src */
+  "exclude": ["node_modules", "dist"]
+}

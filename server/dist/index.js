@@ -18,7 +18,7 @@ const server = http_1.default.createServer(app);
 const port = process.env.PORT || 8000;
 const io = new socket_io_1.Server(server, {
     cors: {
-        origin: "https://namasteindia-five.vercel.app",
+        origin: "https://www.ohmegle.me",
         methods: ["GET", "POST"],
         credentials: true,
     },

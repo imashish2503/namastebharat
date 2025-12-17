@@ -1,6 +1,6 @@
 import { Socket, Server } from "socket.io";
 import { v4 as uuidv4 } from 'uuid';
-import Queue from "./Queue"; // <--- Importing your optimized O(1) Queue
+import Queue from "./Queue"; 
 
 interface User {
   id: string;
@@ -14,12 +14,9 @@ interface Room {
 }
 
 export class RoomManager {
-  private rooms: Map<string, Room>;      // Map<RoomID, Room>
+  private rooms: Map<string, Room>;       // Map<RoomID, Room>
   private userToRoom: Map<string, string>; // Map<SocketID, RoomID>
-  
-  // OPTIMIZATION: Now using your custom Queue class instead of Arrays
   private queues: Map<string, Queue<User>>; 
-  
   private io: Server;
 
   constructor(io: Server) {
@@ -41,20 +38,38 @@ export class RoomManager {
 
     const queue = this.queues.get(normalizedTopic)!;
     
-    // 2. Try to find a partner in the SAME topic
-    if (queue.size() > 0) {
-      // Match found!
-      const partner = queue.dequeue(); // O(1) operation
+    // 2. LOOP through the queue to find a LIVE partner
+    // This fixes the "Ghost User" bug where you match with disconnected users.
+    let partner: User | null = null;
+    
+    while (queue.size() > 0) {
+      const potentialPartner = queue.dequeue(); // Remove from queue to check them
       
-      if (partner) {
-        const user1: User = { id: partner.id, topic: normalizedTopic };
-        const user2: User = { id: socketId, topic: normalizedTopic };
-        
-        this.createRoom(user1, user2);
+      if (potentialPartner) {
+          // KEY FIX: Check if this user is actually still connected to the socket server
+          const isPartnerAlive = this.io.sockets.sockets.get(potentialPartner.id);
+          
+          // Ensure we don't match with ourselves and the partner is alive
+          if (isPartnerAlive && potentialPartner.id !== socketId) {
+              partner = potentialPartner;
+              break; // Found a valid match! Stop looping.
+          } else {
+             // If we get here, 'potentialPartner' was a ghost (disconnected but stuck in queue).
+             // Since we dequeued them above, they are now permanently removed.
+             // The loop continues to the next person.
+          }
       }
+    }
+
+    // 3. Match or Wait
+    if (partner) {
+      const user1: User = { id: partner.id, topic: normalizedTopic };
+      const user2: User = { id: socketId, topic: normalizedTopic };
+      
+      this.createRoom(user1, user2);
     } else {
-      // No match, add to waiting queue
-      queue.enqueue({ id: socketId, topic: normalizedTopic }); // O(1) operation
+      // No live match found, add THIS user to the waiting queue
+      queue.enqueue({ id: socketId, topic: normalizedTopic }); 
     }
   }
 
@@ -138,12 +153,11 @@ export class RoomManager {
   }
 
   public handleLeaveRoom(socketId: string) {
-    // CRITICAL FIX: Always remove from queue first!
-    // This handles cases where user clicks "Stop" while still searching.
+    // Always remove from queue first to be safe
     this.removeFromQueues(socketId);
 
     const roomId = this.userToRoom.get(socketId);
-    if (!roomId) return; // If they weren't in a match, we are done.
+    if (!roomId) return; 
 
     const room = this.rooms.get(roomId);
     if (!room) return;
@@ -161,8 +175,9 @@ export class RoomManager {
   private removeFromQueues(socketId: string) {
     // Loop through topics to find and remove user
     this.queues.forEach((queue) => {
-      // OPTIMIZATION: This is now O(1) thanks to your Queue.ts class
-      queue.remove(socketId);
+      // NOTE: Ensure your Queue.ts 'remove' method correctly handles 
+      // finding the User object by ID!
+      queue.remove(socketId); 
     });
   }
 }

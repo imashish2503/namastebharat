@@ -6,6 +6,7 @@ import React, { useEffect, useState, useRef, Suspense } from "react";
 import type { Socket } from "socket.io-client";
 import { useSearchParams } from "next/navigation";
 import AppBar from "../components/AppBar";
+import configuration from "../config/config";
 
 // --- Types ---
 interface Message {
@@ -27,44 +28,17 @@ function MeetContent() {
   const searchParams = useSearchParams();
   const topic = searchParams.get("topic") || "Random";
 
-  // --- Configuration ---
-  const configuration: RTCConfiguration = {
-    iceServers: [
-      { 
-        urls: "stun:stun.relay.metered.ca:80" 
-      },
-      {
-        urls: "turn:global.relay.metered.ca:80",
-        username: process.env.NEXT_PUBLIC_TURN_USERNAME,
-        credential: process.env.NEXT_PUBLIC_TURN_PASSWORD,
-      },
-      {
-        urls: "turn:global.relay.metered.ca:80?transport=tcp",
-        username: process.env.NEXT_PUBLIC_TURN_USERNAME,
-        credential: process.env.NEXT_PUBLIC_TURN_PASSWORD,
-      },
-      {
-        urls: "turn:global.relay.metered.ca:443",
-        username: process.env.NEXT_PUBLIC_TURN_USERNAME,
-        credential: process.env.NEXT_PUBLIC_TURN_PASSWORD,
-      },
-      {
-        urls: "turns:global.relay.metered.ca:443?transport=tcp",
-        username: process.env.NEXT_PUBLIC_TURN_USERNAME,
-        credential: process.env.NEXT_PUBLIC_TURN_PASSWORD,
-      },
-    ],
-  };
-
   // --- State ---
   const [status, setStatusState] = useState<ConnectionStatus>("idle");
   const [messages, setMessages] = useState<Message[]>([]);
   const [messageText, setMessageText] = useState("");
   const [userCount, setUserCount] = useState<number | string>("—");
   
-  // --- REFS ---
+  // --- REFS (The secret to handling flickers) ---
+  // We use this ref to track status inside event listeners without stale closures
   const statusRef = useRef<ConnectionStatus>("idle");
   
+  // Wrapper to update both State (for UI) and Ref (for Logic)
   const setStatus = (newStatus: ConnectionStatus) => {
       setStatusState(newStatus);
       statusRef.current = newStatus;
@@ -81,19 +55,12 @@ function MeetContent() {
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // --- Effects ---
+  // --- Scroll to bottom on new message ---
   useEffect(() => {
     scrollRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Video attachment effect
-  useEffect(() => {
-    if (remoteVideoRef.current && remoteStream) {
-        remoteVideoRef.current.srcObject = remoteStream;
-    }
-  }, [remoteStream]);
-
-  // Cleanup on Unmount
+  // --- Cleanup on Unmount ---
   useEffect(() => {
     return () => {
       cleanupConnection();
@@ -110,30 +77,38 @@ function MeetContent() {
     try {
       setStatus("searching");
       
+      // 1. Initialize Local Stream
       let stream = localStream;
       if (!stream) {
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
         setLocalStream(stream);
       }
       
+      // Attach to video element
       if (localVideoRef.current && stream) {
         localVideoRef.current.srcObject = stream;
-        localVideoRef.current.volume = 0; 
+        localVideoRef.current.volume = 0; // Mute self
       }
 
+      // 2. Initialize Socket
       if (!socketRef.current) {
         const { io } = await import("socket.io-client");
         socketRef.current = io(process.env.NEXT_PUBLIC_SOCKET_URL as string, {
+            // OPTIMIZATION: Aggressive reconnection settings
             reconnectionAttempts: 5,
             reconnectionDelay: 1000,
         });
         setupSocketListeners(socketRef.current);
+        
+        // Emit join immediately
         socketRef.current.emit("join", { topic });
         
       } else {
+        // Socket already exists
         if (socketRef.current.connected) {
             socketRef.current.emit("join", { topic });
         } else {
+            // If socket exists but is disconnected, connect it
             socketRef.current.connect();
         }
       }
@@ -154,19 +129,15 @@ function MeetContent() {
       remoteStream.getTracks().forEach(t => t.stop());
       setRemoteStream(null);
     }
-    // FIX: Removed the automatic 'leaveRoom' emit here.
-    // This prevents React Strict Mode from double-firing and killing the connection.
+    // We don't disconnect the socket, just leave the room
+    socketRef.current?.emit("leaveRoom");
   };
 
   const handleToggle = () => {
     if (status === "searching" || status === "reconnecting") {
-      // STOP BUTTON CLICKED
-      socketRef.current?.emit("leaveRoom"); // Manual cleanup
       cleanupConnection();
       setStatus("idle");
     } else {
-      // NEXT BUTTON CLICKED
-      socketRef.current?.emit("leaveRoom"); // Manual cleanup
       cleanupConnection();
       setMessages([]);
       setStatus("searching");
@@ -194,8 +165,10 @@ function MeetContent() {
   // --- WebRTC & Socket Setup ---
   const setupSocketListeners = (socket: Socket) => {
     
+    // 1. FLICKER HANDLING: Reconnect Logic
     socket.on("connect", () => {
        console.log("Socket Connected");
+       // If we were searching before the flicker, put us back in queue!
        if (statusRef.current === "searching" || statusRef.current === "reconnecting") {
            setStatus("searching");
            socket.emit("join", { topic });
@@ -203,6 +176,7 @@ function MeetContent() {
     });
 
     socket.on("disconnect", () => {
+        // If we are in a call or searching, show "Reconnecting"
         if (statusRef.current === "connected" || statusRef.current === "searching") {
             setStatus("reconnecting");
         }
@@ -222,6 +196,9 @@ function MeetContent() {
       pc.ontrack = (event) => {
         const [remoteStream] = event.streams;
         setRemoteStream(remoteStream);
+        if (remoteVideoRef.current) {
+          remoteVideoRef.current.srcObject = remoteStream;
+        }
       };
 
       pc.onicecandidate = (event) => {
@@ -252,9 +229,7 @@ function MeetContent() {
 
     socket.on("ice-candidate", async (candidate) => {
       if (!pcRef.current) return;
-      if (pcRef.current.remoteDescription) {
-          await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
-      }
+      await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
     });
 
     socket.on("message", (msg) => {
@@ -269,6 +244,7 @@ function MeetContent() {
     });
   };
 
+  // Auto-start on load
   useEffect(() => {
     startConnection();
   }, []); 

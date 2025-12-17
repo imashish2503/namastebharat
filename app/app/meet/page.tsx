@@ -49,8 +49,10 @@ function MeetContent() {
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // --- 1. RELIABLE VIDEO ATTACHMENT ---
-  // This ensures the black screen issue is fixed by re-attaching the stream whenever React re-renders.
+  // --- NEW: ICE Candidate Queue to prevent black screen race conditions ---
+  const iceCandidateQueue = useRef<RTCIceCandidateInit[]>([]);
+
+  // Reliable Video Attachment
   useEffect(() => {
     if (remoteVideoRef.current && remoteStream) {
       remoteVideoRef.current.srcObject = remoteStream;
@@ -118,11 +120,11 @@ function MeetContent() {
       remoteStream.getTracks().forEach(t => t.stop());
       setRemoteStream(null);
     }
-    // Don't auto-emit leaveRoom here to avoid StrictMode bugs; handled in handleToggle.
+    iceCandidateQueue.current = []; // Clear queue on reset
   };
 
   const handleToggle = () => {
-    socketRef.current?.emit("leaveRoom"); // Manual cleanup trigger
+    socketRef.current?.emit("leaveRoom"); 
     if (status === "searching" || status === "reconnecting") {
       cleanupConnection();
       setStatus("idle");
@@ -140,6 +142,21 @@ function MeetContent() {
     setMessages(prev => [...prev, { from: "host", message: messageText }]);
     socketRef.current?.emit("message", messageText);
     setMessageText("");
+  };
+
+  // Helper to process queued candidates
+  const processQueuedCandidates = async () => {
+    if (!pcRef.current) return;
+    while (iceCandidateQueue.current.length > 0) {
+      const candidate = iceCandidateQueue.current.shift();
+      if (candidate) {
+        try {
+          await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+        } catch (e) {
+          console.error("Error adding queued candidate", e);
+        }
+      }
+    }
   };
 
   // --- WebRTC & Socket Setup ---
@@ -186,23 +203,39 @@ function MeetContent() {
 
     socket.on("offer", async (offer) => {
       if (!pcRef.current) return;
-      await pcRef.current.setRemoteDescription(new RTCSessionDescription(offer));
-      const answer = await pcRef.current.createAnswer();
-      await pcRef.current.setLocalDescription(answer);
-      socket.emit("answer", answer);
+      try {
+        await pcRef.current.setRemoteDescription(new RTCSessionDescription(offer));
+        const answer = await pcRef.current.createAnswer();
+        await pcRef.current.setLocalDescription(answer);
+        socket.emit("answer", answer);
+        processQueuedCandidates(); // Process candidates after setting remote description
+      } catch (e) {
+        console.error("Offer error:", e);
+      }
     });
 
     socket.on("answer", async (answer) => {
       if (!pcRef.current) return;
-      await pcRef.current.setRemoteDescription(new RTCSessionDescription(answer));
+      try {
+        await pcRef.current.setRemoteDescription(new RTCSessionDescription(answer));
+        processQueuedCandidates(); // Process candidates after setting remote description
+      } catch (e) {
+        console.error("Answer error:", e);
+      }
     });
 
     socket.on("ice-candidate", async (candidate) => {
       if (!pcRef.current) return;
-      // --- 2. PREVENT RACE CONDITION ---
-      // Only add candidate if remote description is set to prevent "black screen" handshake failure.
-      if (pcRef.current.remoteDescription) {
-          await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+      
+      // If remote description is set, add immediately. Otherwise, queue it.
+      if (pcRef.current.remoteDescription && pcRef.current.remoteDescription.type) {
+          try {
+            await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+          } catch (e) {
+            console.error("Candidate error:", e);
+          }
+      } else {
+          iceCandidateQueue.current.push(candidate);
       }
     });
 

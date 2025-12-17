@@ -14,7 +14,7 @@ interface Message {
   message: string;
 }
 
-type ConnectionStatus = "idle" | "searching" | "connected" | "error";
+type ConnectionStatus = "idle" | "searching" | "connected" | "error" | "reconnecting";
 
 export default function Page() {
   return (
@@ -29,11 +29,21 @@ function MeetContent() {
   const topic = searchParams.get("topic") || "Random";
 
   // --- State ---
-  const [status, setStatus] = useState<ConnectionStatus>("idle");
+  const [status, setStatusState] = useState<ConnectionStatus>("idle");
   const [messages, setMessages] = useState<Message[]>([]);
   const [messageText, setMessageText] = useState("");
   const [userCount, setUserCount] = useState<number | string>("—");
   
+  // --- REFS (The secret to handling flickers) ---
+  // We use this ref to track status inside event listeners without stale closures
+  const statusRef = useRef<ConnectionStatus>("idle");
+  
+  // Wrapper to update both State (for UI) and Ref (for Logic)
+  const setStatus = (newStatus: ConnectionStatus) => {
+      setStatusState(newStatus);
+      statusRef.current = newStatus;
+  };
+
   // Media State
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
@@ -83,10 +93,24 @@ function MeetContent() {
       // 2. Initialize Socket
       if (!socketRef.current) {
         const { io } = await import("socket.io-client");
-        socketRef.current = io(process.env.NEXT_PUBLIC_SOCKET_URL as string);
+        socketRef.current = io(process.env.NEXT_PUBLIC_SOCKET_URL as string, {
+            // OPTIMIZATION: Aggressive reconnection settings
+            reconnectionAttempts: 5,
+            reconnectionDelay: 1000,
+        });
         setupSocketListeners(socketRef.current);
-      } else {
+        
+        // Emit join immediately
         socketRef.current.emit("join", { topic });
+        
+      } else {
+        // Socket already exists
+        if (socketRef.current.connected) {
+            socketRef.current.emit("join", { topic });
+        } else {
+            // If socket exists but is disconnected, connect it
+            socketRef.current.connect();
+        }
       }
 
     } catch (err) {
@@ -105,18 +129,15 @@ function MeetContent() {
       remoteStream.getTracks().forEach(t => t.stop());
       setRemoteStream(null);
     }
+    // We don't disconnect the socket, just leave the room
     socketRef.current?.emit("leaveRoom");
   };
 
-  // --- UPDATED LOGIC HERE ---
   const handleToggle = () => {
-    // 1. If currently searching, user wants to STOP
-    if (status === "searching") {
+    if (status === "searching" || status === "reconnecting") {
       cleanupConnection();
       setStatus("idle");
-    } 
-    // 2. If connected or idle, user wants to FIND NEW PARTNER
-    else {
+    } else {
       cleanupConnection();
       setMessages([]);
       setStatus("searching");
@@ -136,15 +157,31 @@ function MeetContent() {
   const handleReport = () => {
     if (confirm("Report this user for inappropriate behavior?")) {
         socketRef.current?.emit("report");
-        handleToggle(); // Skip immediately after reporting
-        alert("User reported. Thank you for keeping Namaste safe.");
+        handleToggle();
+        alert("User reported.");
     }
   };
 
   // --- WebRTC & Socket Setup ---
   const setupSocketListeners = (socket: Socket) => {
-    socket.on("connect", () => console.log("Socket Connected"));
     
+    // 1. FLICKER HANDLING: Reconnect Logic
+    socket.on("connect", () => {
+       console.log("Socket Connected");
+       // If we were searching before the flicker, put us back in queue!
+       if (statusRef.current === "searching" || statusRef.current === "reconnecting") {
+           setStatus("searching");
+           socket.emit("join", { topic });
+       }
+    });
+
+    socket.on("disconnect", () => {
+        // If we are in a call or searching, show "Reconnecting"
+        if (statusRef.current === "connected" || statusRef.current === "searching") {
+            setStatus("reconnecting");
+        }
+    });
+
     socket.on("user-count", (count) => setUserCount(count));
 
     socket.on("matched", async ({ roomId, initiator }) => {
@@ -202,8 +239,6 @@ function MeetContent() {
     socket.on("partner-left", () => {
       setMessages(prev => [...prev, { from: "system", message: "Partner left the chat." }]);
       cleanupConnection();
-      
-      // Auto-search logic (Optional: Remove if you want them to click "Next" manually)
       setStatus("searching"); 
       socket.emit("join", { topic });
     });
@@ -212,7 +247,7 @@ function MeetContent() {
   // Auto-start on load
   useEffect(() => {
     startConnection();
-  }, []); // eslint-disable-line
+  }, []); 
 
   return (
     <div className="min-h-screen bg-zinc-900 text-white flex flex-col font-sans">
@@ -227,15 +262,17 @@ function MeetContent() {
           <div className="relative aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl border border-zinc-800 group">
             
             {/* Status Overlay */}
-            {(status === "searching" || status === "idle") && (
+            {(status === "searching" || status === "idle" || status === "reconnecting") && (
                <div className="absolute inset-0 flex flex-col items-center justify-center bg-zinc-900/90 z-10">
-                 {status === "searching" ? (
+                 {status === "searching" || status === "reconnecting" ? (
                    <>
                      <div className="relative w-16 h-16">
-                        <div className="absolute inset-0 border-4 border-orange-500/30 rounded-full animate-ping"></div>
-                        <div className="absolute inset-0 border-4 border-t-orange-500 border-r-transparent border-b-green-500 border-l-transparent rounded-full animate-spin"></div>
+                        <div className={`absolute inset-0 border-4 ${status === 'reconnecting' ? 'border-red-500/30' : 'border-orange-500/30'} rounded-full animate-ping`}></div>
+                        <div className={`absolute inset-0 border-4 ${status === 'reconnecting' ? 'border-t-red-500' : 'border-t-orange-500'} border-r-transparent border-b-green-500 border-l-transparent rounded-full animate-spin`}></div>
                      </div>
-                     <p className="mt-4 text-zinc-400 animate-pulse">Finding a match in <span className="text-orange-400">{topic}</span>...</p>
+                     <p className="mt-4 text-zinc-400 animate-pulse">
+                         {status === "reconnecting" ? "Internet unstable, reconnecting..." : <>Finding a match in <span className="text-orange-400">{topic}</span>...</>}
+                     </p>
                    </>
                  ) : (
                    <div className="text-center">
@@ -292,7 +329,7 @@ function MeetContent() {
                 onClick={handleToggle}
                 className="bg-white text-zinc-900 px-6 py-3 rounded-full font-bold hover:bg-zinc-200 transition active:scale-95 shadow-lg shadow-white/10 flex items-center gap-2"
             >
-                {status === "searching" ? "Stop" : "Next Partner"}
+                {status === "searching" || status === "reconnecting" ? "Stop" : "Next Partner"}
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
                 </svg>

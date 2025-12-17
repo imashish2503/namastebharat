@@ -1,5 +1,9 @@
 const configuration: RTCConfiguration = {
   iceServers: [
+    // 1. FREE GOOGLE STUN (Critical Backup)
+    { urls: "stun:stun.l.google.com:19302" }, 
+    
+    // 2. Your Metered Servers
     { urls: "stun:stun.relay.metered.ca:80" },
     {
       urls: "turn:global.relay.metered.ca:80",

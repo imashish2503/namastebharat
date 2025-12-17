@@ -6,7 +6,6 @@ import React, { useEffect, useState, useRef, Suspense } from "react";
 import type { Socket } from "socket.io-client";
 import { useSearchParams } from "next/navigation";
 import AppBar from "../components/AppBar";
-// REMOVED: import configuration from "../config/config"; <--- This was causing the undefined env var issue
 
 // --- Types ---
 interface Message {
@@ -28,7 +27,7 @@ function MeetContent() {
   const searchParams = useSearchParams();
   const topic = searchParams.get("topic") || "Random";
 
-  // --- 1. CONFIGURATION MOVED HERE (Fixes undefined credentials) ---
+  // --- Configuration ---
   const configuration: RTCConfiguration = {
     iceServers: [
       { 
@@ -63,7 +62,7 @@ function MeetContent() {
   const [messageText, setMessageText] = useState("");
   const [userCount, setUserCount] = useState<number | string>("—");
   
-  // --- REFS (Flicker Handling) ---
+  // --- REFS ---
   const statusRef = useRef<ConnectionStatus>("idle");
   
   const setStatus = (newStatus: ConnectionStatus) => {
@@ -82,19 +81,19 @@ function MeetContent() {
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // --- Scroll to bottom on new message ---
+  // --- Effects ---
   useEffect(() => {
     scrollRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // --- 2. VIDEO FIX: Force video attachment on stream change ---
+  // Video attachment effect
   useEffect(() => {
     if (remoteVideoRef.current && remoteStream) {
         remoteVideoRef.current.srcObject = remoteStream;
     }
   }, [remoteStream]);
 
-  // --- Cleanup on Unmount ---
+  // Cleanup on Unmount
   useEffect(() => {
     return () => {
       cleanupConnection();
@@ -111,20 +110,17 @@ function MeetContent() {
     try {
       setStatus("searching");
       
-      // Initialize Local Stream
       let stream = localStream;
       if (!stream) {
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
         setLocalStream(stream);
       }
       
-      // Attach to video element
       if (localVideoRef.current && stream) {
         localVideoRef.current.srcObject = stream;
-        localVideoRef.current.volume = 0; // Mute self
+        localVideoRef.current.volume = 0; 
       }
 
-      // Initialize Socket
       if (!socketRef.current) {
         const { io } = await import("socket.io-client");
         socketRef.current = io(process.env.NEXT_PUBLIC_SOCKET_URL as string, {
@@ -132,7 +128,6 @@ function MeetContent() {
             reconnectionDelay: 1000,
         });
         setupSocketListeners(socketRef.current);
-        
         socketRef.current.emit("join", { topic });
         
       } else {
@@ -159,14 +154,19 @@ function MeetContent() {
       remoteStream.getTracks().forEach(t => t.stop());
       setRemoteStream(null);
     }
-    socketRef.current?.emit("leaveRoom");
+    // FIX: Removed the automatic 'leaveRoom' emit here.
+    // This prevents React Strict Mode from double-firing and killing the connection.
   };
 
   const handleToggle = () => {
     if (status === "searching" || status === "reconnecting") {
+      // STOP BUTTON CLICKED
+      socketRef.current?.emit("leaveRoom"); // Manual cleanup
       cleanupConnection();
       setStatus("idle");
     } else {
+      // NEXT BUTTON CLICKED
+      socketRef.current?.emit("leaveRoom"); // Manual cleanup
       cleanupConnection();
       setMessages([]);
       setStatus("searching");
@@ -194,7 +194,6 @@ function MeetContent() {
   // --- WebRTC & Socket Setup ---
   const setupSocketListeners = (socket: Socket) => {
     
-    // Flicker Handling
     socket.on("connect", () => {
        console.log("Socket Connected");
        if (statusRef.current === "searching" || statusRef.current === "reconnecting") {
@@ -215,7 +214,6 @@ function MeetContent() {
       console.log("Matched in room:", roomId);
       setStatus("connected");
       
-      // Use the LOCAL configuration object defined above
       const pc = new RTCPeerConnection(configuration);
       pcRef.current = pc;
 
@@ -223,7 +221,6 @@ function MeetContent() {
 
       pc.ontrack = (event) => {
         const [remoteStream] = event.streams;
-        // 3. FIX: Just set state. The useEffect above handles the DOM attachment.
         setRemoteStream(remoteStream);
       };
 
@@ -255,8 +252,6 @@ function MeetContent() {
 
     socket.on("ice-candidate", async (candidate) => {
       if (!pcRef.current) return;
-      
-      // Robustness: Only add candidate if remote description is set
       if (pcRef.current.remoteDescription) {
           await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
       }
@@ -274,7 +269,6 @@ function MeetContent() {
     });
   };
 
-  // Auto-start on load
   useEffect(() => {
     startConnection();
   }, []); 

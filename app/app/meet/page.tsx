@@ -6,7 +6,7 @@ import React, { useEffect, useState, useRef, Suspense } from "react";
 import type { Socket } from "socket.io-client";
 import { useSearchParams } from "next/navigation";
 import AppBar from "../components/AppBar";
-import configuration from "../config/config";
+// REMOVED: import configuration from "../config/config"; <--- This was causing the undefined env var issue
 
 // --- Types ---
 interface Message {
@@ -28,17 +28,44 @@ function MeetContent() {
   const searchParams = useSearchParams();
   const topic = searchParams.get("topic") || "Random";
 
+  // --- 1. CONFIGURATION MOVED HERE (Fixes undefined credentials) ---
+  const configuration: RTCConfiguration = {
+    iceServers: [
+      { 
+        urls: "stun:stun.relay.metered.ca:80" 
+      },
+      {
+        urls: "turn:global.relay.metered.ca:80",
+        username: process.env.NEXT_PUBLIC_TURN_USERNAME,
+        credential: process.env.NEXT_PUBLIC_TURN_PASSWORD,
+      },
+      {
+        urls: "turn:global.relay.metered.ca:80?transport=tcp",
+        username: process.env.NEXT_PUBLIC_TURN_USERNAME,
+        credential: process.env.NEXT_PUBLIC_TURN_PASSWORD,
+      },
+      {
+        urls: "turn:global.relay.metered.ca:443",
+        username: process.env.NEXT_PUBLIC_TURN_USERNAME,
+        credential: process.env.NEXT_PUBLIC_TURN_PASSWORD,
+      },
+      {
+        urls: "turns:global.relay.metered.ca:443?transport=tcp",
+        username: process.env.NEXT_PUBLIC_TURN_USERNAME,
+        credential: process.env.NEXT_PUBLIC_TURN_PASSWORD,
+      },
+    ],
+  };
+
   // --- State ---
   const [status, setStatusState] = useState<ConnectionStatus>("idle");
   const [messages, setMessages] = useState<Message[]>([]);
   const [messageText, setMessageText] = useState("");
   const [userCount, setUserCount] = useState<number | string>("—");
   
-  // --- REFS (The secret to handling flickers) ---
-  // We use this ref to track status inside event listeners without stale closures
+  // --- REFS (Flicker Handling) ---
   const statusRef = useRef<ConnectionStatus>("idle");
   
-  // Wrapper to update both State (for UI) and Ref (for Logic)
   const setStatus = (newStatus: ConnectionStatus) => {
       setStatusState(newStatus);
       statusRef.current = newStatus;
@@ -60,6 +87,13 @@ function MeetContent() {
     scrollRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  // --- 2. VIDEO FIX: Force video attachment on stream change ---
+  useEffect(() => {
+    if (remoteVideoRef.current && remoteStream) {
+        remoteVideoRef.current.srcObject = remoteStream;
+    }
+  }, [remoteStream]);
+
   // --- Cleanup on Unmount ---
   useEffect(() => {
     return () => {
@@ -77,7 +111,7 @@ function MeetContent() {
     try {
       setStatus("searching");
       
-      // 1. Initialize Local Stream
+      // Initialize Local Stream
       let stream = localStream;
       if (!stream) {
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
@@ -90,25 +124,21 @@ function MeetContent() {
         localVideoRef.current.volume = 0; // Mute self
       }
 
-      // 2. Initialize Socket
+      // Initialize Socket
       if (!socketRef.current) {
         const { io } = await import("socket.io-client");
         socketRef.current = io(process.env.NEXT_PUBLIC_SOCKET_URL as string, {
-            // OPTIMIZATION: Aggressive reconnection settings
             reconnectionAttempts: 5,
             reconnectionDelay: 1000,
         });
         setupSocketListeners(socketRef.current);
         
-        // Emit join immediately
         socketRef.current.emit("join", { topic });
         
       } else {
-        // Socket already exists
         if (socketRef.current.connected) {
             socketRef.current.emit("join", { topic });
         } else {
-            // If socket exists but is disconnected, connect it
             socketRef.current.connect();
         }
       }
@@ -129,7 +159,6 @@ function MeetContent() {
       remoteStream.getTracks().forEach(t => t.stop());
       setRemoteStream(null);
     }
-    // We don't disconnect the socket, just leave the room
     socketRef.current?.emit("leaveRoom");
   };
 
@@ -165,10 +194,9 @@ function MeetContent() {
   // --- WebRTC & Socket Setup ---
   const setupSocketListeners = (socket: Socket) => {
     
-    // 1. FLICKER HANDLING: Reconnect Logic
+    // Flicker Handling
     socket.on("connect", () => {
        console.log("Socket Connected");
-       // If we were searching before the flicker, put us back in queue!
        if (statusRef.current === "searching" || statusRef.current === "reconnecting") {
            setStatus("searching");
            socket.emit("join", { topic });
@@ -176,7 +204,6 @@ function MeetContent() {
     });
 
     socket.on("disconnect", () => {
-        // If we are in a call or searching, show "Reconnecting"
         if (statusRef.current === "connected" || statusRef.current === "searching") {
             setStatus("reconnecting");
         }
@@ -188,6 +215,7 @@ function MeetContent() {
       console.log("Matched in room:", roomId);
       setStatus("connected");
       
+      // Use the LOCAL configuration object defined above
       const pc = new RTCPeerConnection(configuration);
       pcRef.current = pc;
 
@@ -195,10 +223,8 @@ function MeetContent() {
 
       pc.ontrack = (event) => {
         const [remoteStream] = event.streams;
+        // 3. FIX: Just set state. The useEffect above handles the DOM attachment.
         setRemoteStream(remoteStream);
-        if (remoteVideoRef.current) {
-          remoteVideoRef.current.srcObject = remoteStream;
-        }
       };
 
       pc.onicecandidate = (event) => {
@@ -229,7 +255,11 @@ function MeetContent() {
 
     socket.on("ice-candidate", async (candidate) => {
       if (!pcRef.current) return;
-      await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+      
+      // Robustness: Only add candidate if remote description is set
+      if (pcRef.current.remoteDescription) {
+          await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+      }
     });
 
     socket.on("message", (msg) => {

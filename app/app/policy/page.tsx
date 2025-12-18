@@ -72,7 +72,7 @@ export default function TermsAndConditions() {
               <h3 className="text-xl font-semibold text-white mb-2 font-heading">1. Acceptance of Terms</h3>
               <p>
                 By accessing or using Namaste, you agree to comply with and be bound by these terms. 
-                If you do not agree, you may not use our services. You must be at least 18 years old to use Namaste.
+                If you do not agree, you may not use our services. You must be at least 16 years old to use Namaste.
               </p>
             </div>
 

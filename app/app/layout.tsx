@@ -43,10 +43,14 @@ export const metadata: Metadata = {
   keywords: ["Namaste", "Omegle alternative", "video chat", "India", "random chat", "meet strangers"],
   authors: [{ name: "Ashish" }],
   creator: "Ashish",
+  // Google AdSense 
+  other: {
+    "google-adsense-account": "ca-pub-5019051060398614",
+  },
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://www.ohmegle.me"),
   openGraph: {
     type: "website",
-    locale: "en_IN",
+    locale: "en_US",
     url: "/",
     siteName: "Namaste",
     title: "Namaste — By India, For the World",
@@ -101,8 +105,8 @@ export default function RootLayout({
         </a>
 
         {/* NOTE: AppBar is removed from here. 
-           Add <AppBar /> to your page.tsx files instead. 
-           This allows the Chat page to update the "Online" count dynamically.
+            Add <AppBar /> to your page.tsx files instead. 
+            This allows the Chat page to update the "Online" count dynamically.
         */}
 
         <main id="main-content" className="flex-grow">

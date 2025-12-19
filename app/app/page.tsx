@@ -2,8 +2,8 @@ import Link from "next/link";
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Namaste — Connect with India & The World",
-  description: "Join the conversation. Random video chat with an Indian soul. Safe, anonymous, and culturally rich.",
+  title: "Namaste — Namaste — Omegle Alternative for Random Anonymous Video Chat",
+  description: "Join the conversation. Random anonymous video chats. Safe, anonymous, and culturally rich like India.",
 };
 
 export default function LandingPage() {

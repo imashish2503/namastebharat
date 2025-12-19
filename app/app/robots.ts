@@ -7,12 +7,11 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      // CRITICAL: Prevent Google from indexing the actual video chat rooms or API
       disallow: [
-        "/meet",      // Don't index the meeting logic/rooms
-        "/api",       // Don't index backend routes
-        "/_next",     // Don't index Next.js internal files
-        "/admin"      // If you have an admin panel later
+        "/meet",      // Good: Keeps private chat rooms out of search
+        "/api",       // Good: Protects your backend endpoints
+        "/admin",     // Good: Protects internal panels
+        // REMOVED: "/_next" 
       ],
     },
     sitemap: `${baseUrl}/sitemap.xml`,

@@ -47,7 +47,7 @@ export default function TermsAndConditions() {
         </header>
 
         {/* Content Section */}
-        <article className="space-y-10 text-sm md:text-base leading-relaxed text-zinc-300">
+        <article className="prose prose-invert max-w-none space-y-10 text-sm md:text-base leading-relaxed text-zinc-300">
           
           {/* Introduction */}
           <section className="bg-zinc-900/50 p-6 rounded-2xl border border-zinc-800">
